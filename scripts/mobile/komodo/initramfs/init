@@ -602,6 +602,21 @@ mkdir -p /run/NetworkManager/conf.d
 printf '[keyfile]\nunmanaged-devices=interface-name:wlan1;interface-name:aware_nmi0\n' \
 	> /run/NetworkManager/conf.d/91-luma-komodo-wifi.conf
 
+# Debug images keep USB access after switch_root: sshd for this boot only,
+# usb0 left unmanaged so 10.0.0.2 stays up, and the initramfs listeners
+# stopped so they cannot hold ports against the switched root. Release
+# images have no /luma/debug marker and skip this. Nothing is written
+# under /sysroot/etc.
+if [ -f /luma/debug ]; then
+	mkdir -p /run/systemd/system/multi-user.target.wants /run/NetworkManager/conf.d
+	ln -sf /usr/lib/systemd/system/sshd.service \
+		/run/systemd/system/multi-user.target.wants/sshd.service
+	printf '[keyfile]\nunmanaged-devices=interface-name:usb0\n' \
+		> /run/NetworkManager/conf.d/90-luma-komodo-debug-usb.conf
+	killall httpd 2>/dev/null || true
+	killall telnetd 2>/dev/null || true
+fi
+
 say "switching to systemd"
 for m in /dev /run /proc /sys; do
 	mount --move "$m" "/sysroot$m" || fallback "move $m"

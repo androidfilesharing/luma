@@ -119,7 +119,8 @@ For early bring-up without userdata, start a debug image from RAM:
 fastboot boot luma-komodo-debug-boot.img
 ```
 
-On the USB network the phone is `10.0.0.2`. From the host:
+On the USB network the phone is `10.0.0.2`. While the initramfs is
+running, from the host:
 
 ```
 telnet 10.0.0.2 23
@@ -129,6 +130,15 @@ curl http://10.0.0.2:8080/luma-dmesg.log
 
 From that shell, `reboot` restarts the phone and `reboot bootloader`
 returns it to the Fastboot screen.
+
+After the debug image switches to the installed system, those
+initramfs listeners stop. The same `--debug` boot then starts
+`sshd.service` for that boot only and leaves `usb0` unmanaged, so
+`10.0.0.2` stays reachable:
+
+```
+ssh luma@10.0.0.2
+```
 
 The boot image runs from memory and is never written to the phone, so a
 restart returns to Google's bootloader and Android's boot partition. Run

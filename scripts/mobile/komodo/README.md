@@ -24,9 +24,11 @@
   (`scripts/mobile/common/initramfs/luma-ostree-boot.sh`, unchanged), grows
   the root on first boot and sets up what a device package would otherwise
   ship. Debug images bring up USB CDC-NCM at `10.0.0.2`, a BusyBox telnet
-  shell on port 23, and the early boot log on port 8080. Release images
-  start none of those listeners. On failure a release image shows the
-  reason and powers off; a debug image stays on the console.
+  shell on port 23, and the early boot log on port 8080. Before
+  `switch_root` a debug image enables `sshd.service` for that boot,
+  leaves `usb0` unmanaged, and stops the initramfs listeners. Release
+  images start none of those listeners. On failure a release image shows
+  the reason and powers off; a debug image stays on the console.
 - `initramfs/audio/`: the AoC card's UCM profile and the speaker protection
   steps (calibration from the phone's own persist partition, read-only).
 - `mesa/`: a private Mesa 26.3 until Luma's Mesa drives the Mali-G715.

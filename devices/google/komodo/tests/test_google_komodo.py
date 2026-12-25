@@ -164,6 +164,29 @@ class KomodoProfile(unittest.TestCase):
         helper = (ROOT / "scripts/mobile/komodo/initramfs/luma-reboot.c").read_text()
         self.assertIn("LINUX_REBOOT_CMD_RESTART2", helper)
 
+    def test_debug_switch_root_enables_sshd_and_keeps_usb0(self):
+        init = (ROOT / "scripts/mobile/komodo/initramfs/init").read_text()
+        marker = 'say "switching to systemd"'
+        self.assertIn(marker, init)
+        before, after = init.split(marker, 1)
+        self.assertIn("switch_root", after)
+        gate = "if [ -f /luma/debug ]; then"
+        self.assertIn(gate, before)
+        release, debug = before.rsplit(gate, 1)
+        self.assertIn(
+            "/run/systemd/system/multi-user.target.wants/sshd.service", debug)
+        self.assertIn("/usr/lib/systemd/system/sshd.service", debug)
+        self.assertIn("90-luma-komodo-debug-usb.conf", debug)
+        self.assertIn("interface-name:usb0", debug)
+        self.assertIn("killall httpd", debug)
+        self.assertIn("killall telnetd", debug)
+        self.assertNotIn("/sysroot/etc", debug)
+        # Release boots never take this gate, so sshd stays at the image
+        # default and usb0 is not marked unmanaged.
+        self.assertNotIn("sshd.service", release)
+        self.assertNotIn("90-luma-komodo-debug-usb.conf", release)
+        self.assertNotIn("interface-name:usb0", release)
+
     def test_firmware_manifest_is_exact(self):
         device = load("device.toml")
         manifest = (DEVICE / "firmware.manifest").read_bytes()
