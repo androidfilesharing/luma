@@ -10,10 +10,11 @@
 #
 # --firmware is the tree firmware.py extracts from Google's factory image; a
 # release build must match devices/google/komodo/firmware.manifest exactly.
-# --debug builds luma-komodo-debug-boot.img with USB CDC-NCM, a root SSH
-# session when --dropbear is given, and a console. In --debug, --firmware may
-# be omitted so a RAM-only rootfs bring-up can run before the rooted
-# /vendor/firmware extract is complete.
+# --debug builds luma-komodo-debug-boot.img with USB CDC-NCM, a BusyBox
+# telnet shell on 10.0.0.2:23, the early boot log on 10.0.0.2:8080, and a
+# console. --dropbear may add SSH. In --debug, --firmware may be omitted so
+# a RAM-only rootfs bring-up can run before the rooted /vendor/firmware
+# extract is complete. Release images start none of these listeners.
 #
 # The result is an Android boot image v4 holding only the kernel (DTB,
 # initramfs and command line are built in) with an AVB hash footer signed
@@ -161,6 +162,12 @@ install -D -m 0644 "$here/initramfs/audio/HiFi.conf" "$work/root/luma/audio/HiFi
 install -D -m 0644 "$here/initramfs/audio/wireplumber-aoc.conf" "$work/root/luma/audio/wireplumber-aoc.conf"
 if [ "$debug" -eq 1 ]; then
 	: > "$work/root/luma/debug"
+	install -m 0755 "$here/initramfs/reboot" "$work/root/luma/bin/reboot"
+	# restart2 helper so `reboot bootloader` reaches Pixel ABL.
+	command -v aarch64-linux-gnu-gcc >/dev/null ||
+		{ echo "aarch64-linux-gnu-gcc is required for --debug reboot" >&2; exit 1; }
+	aarch64-linux-gnu-gcc -static -Os -o "$work/root/luma/bin/luma-reboot" \
+		"$here/initramfs/luma-reboot.c"
 	if [ -n "$dropbear" ]; then
 		install -m 0755 "$dropbear" "$work/root/luma/bin/dropbear"
 	fi

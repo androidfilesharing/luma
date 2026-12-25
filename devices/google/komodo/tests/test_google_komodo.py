@@ -147,10 +147,22 @@ class KomodoProfile(unittest.TestCase):
 
     def test_debug_init_offers_usb_ncm_without_release_access(self):
         init = (ROOT / "scripts/mobile/komodo/initramfs/init").read_text()
+        build = (ROOT / "scripts/mobile/komodo/build-boot.sh").read_text()
         self.assertIn("/luma/debug", init)
         self.assertIn("usb_gadget/luma", init)
         self.assertIn("ncm.usb0", init)
         self.assertIn("dropbear", init)
+        self.assertIn("telnetd -F -b 10.0.0.2:23", init)
+        self.assertIn("mountpoint -q /dev/pts", init)
+        self.assertIn("devpts", init)
+        self.assertIn("/run/luma-boot.log", init)
+        self.assertIn("httpd -p 10.0.0.2:8080", init)
+        self.assertIn("[ -f /luma/debug ] || return 0", init)
+        self.assertIn("luma-reboot.c", build)
+        reboot = (ROOT / "scripts/mobile/komodo/initramfs/reboot").read_text()
+        self.assertIn("bootloader", reboot)
+        helper = (ROOT / "scripts/mobile/komodo/initramfs/luma-reboot.c").read_text()
+        self.assertIn("LINUX_REBOOT_CMD_RESTART2", helper)
 
     def test_firmware_manifest_is_exact(self):
         device = load("device.toml")

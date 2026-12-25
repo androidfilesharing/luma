@@ -31,6 +31,9 @@ mkdir -p /run/luma
 say() {
 	echo "luma-boot: $*" > /dev/kmsg
 	echo "luma-boot: $*" > /dev/tty0 2>/dev/null
+	# Debug images keep the early log where a later USB connection can
+	# read it. Release images have no /luma/debug marker and skip this.
+	[ -f /luma/debug ] && echo "luma-boot: $*" >> /run/luma-boot.log
 }
 
 # Debug images (--debug) carry /luma/debug: USB CDC-NCM, a root SSH session
@@ -85,13 +88,33 @@ start_debug() {
 	ifconfig usb0 10.0.0.2 netmask 255.255.255.0 up 2>/dev/null ||
 		ip addr add 10.0.0.2/24 dev usb0 2>/dev/null
 	ip link set usb0 up 2>/dev/null
+	# Persist the kernel ring and the luma-boot log for a host that
+	# connects after USB comes up.
+	dmesg > /run/luma-dmesg.log 2>/dev/null || true
+	mkdir -p /dev/pts /bin /run/luma-debug-www
+	ln -sf /luma/bin/busybox /bin/sh
+	ln -sf /luma/bin/busybox /bin/busybox
+	[ -x /luma/bin/reboot ] && ln -sf /luma/bin/reboot /bin/reboot
+	# telnetd needs Unix98 ptys. Use it only when devpts is mounted.
+	mount -t devpts -o mode=0620,ptmxmode=0666 devpts /dev/pts 2>/dev/null ||
+		mount -t devpts devpts /dev/pts 2>/dev/null || true
 	if [ -x /luma/bin/dropbear ]; then
 		mkdir -p /etc/dropbear /root/.ssh
 		dropbear -R -B -p 22 -E
 		say "debug: dropbear on 10.0.0.2:22 (root, blank password)"
-	else
-		say "debug: no dropbear in this image; use the console"
 	fi
+	if mountpoint -q /dev/pts; then
+		telnetd -F -b 10.0.0.2:23 -l /bin/sh &
+		say "debug: telnetd on 10.0.0.2:23"
+	else
+		# No pty: a raw TCP shell still gives dmesg and reboot.
+		tcpsvd -E 10.0.0.2 23 /bin/sh &
+		say "debug: tcpsvd shell on 10.0.0.2:23"
+	fi
+	ln -sf /run/luma-boot.log /run/luma-debug-www/luma-boot.log
+	ln -sf /run/luma-dmesg.log /run/luma-debug-www/luma-dmesg.log
+	httpd -p 10.0.0.2:8080 -h /run/luma-debug-www
+	say "debug: boot log http://10.0.0.2:8080/luma-boot.log"
 }
 start_debug
 

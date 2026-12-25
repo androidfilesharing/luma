@@ -1,0 +1,25 @@
+#!/luma/bin/busybox sh
+# SPDX-License-Identifier: Apache-2.0
+# Debug-only reboot wrapper. `reboot` restarts; `reboot bootloader`
+# (and fastboot, recovery, rescue) enters Pixel ABL through restart2.
+# shellcheck shell=dash
+cmd=${1:-}
+case $cmd in
+	bootloader|fastboot|recovery|rescue)
+		if [ -x /luma/bin/luma-reboot ]; then
+			exec /luma/bin/luma-reboot "$cmd"
+		fi
+		echo "reboot: no luma-reboot helper" >&2
+		exit 1
+		;;
+	"")
+		if [ -x /luma/bin/luma-reboot ]; then
+			exec /luma/bin/luma-reboot
+		fi
+		exec reboot -f
+		;;
+	*)
+		echo "usage: reboot [bootloader|fastboot|recovery|rescue]" >&2
+		exit 2
+		;;
+esac

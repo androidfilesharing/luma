@@ -25,8 +25,10 @@ older releases). Until Luma's Mesa is that new, build a private copy with
 
 - Firmware hashes are not recorded yet: `firmware.manifest` is empty until
   the factory image is extracted locally.
-- `--debug` images expose USB CDC-NCM and a root SSH session for early
-  bring-up. Release images do not.
+- `--debug` images expose USB CDC-NCM at `10.0.0.2`, a BusyBox telnet
+  shell on port 23, and the early boot log at
+  `http://10.0.0.2:8080/luma-boot.log`. Release images start no debug
+  listener.
 - Calls, SMS, mobile data, cameras and fingerprint unlock are unsupported.
 
 ## Before you start
@@ -116,6 +118,17 @@ For early bring-up without userdata, start a debug image from RAM:
 ```
 fastboot boot luma-komodo-debug-boot.img
 ```
+
+On the USB network the phone is `10.0.0.2`. From the host:
+
+```
+telnet 10.0.0.2 23
+curl http://10.0.0.2:8080/luma-boot.log
+curl http://10.0.0.2:8080/luma-dmesg.log
+```
+
+From that shell, `reboot` restarts the phone and `reboot bootloader`
+returns it to the Fastboot screen.
 
 The boot image runs from memory and is never written to the phone, so a
 restart returns to Google's bootloader and Android's boot partition. Run
