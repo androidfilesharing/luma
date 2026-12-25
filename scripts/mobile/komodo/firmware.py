@@ -19,8 +19,10 @@ hashes in device.toml with `firmware.py manifest`.
 Target set (none of these enter git):
 
   cs40l26.wmfw and the matching CS40L26 .bin blobs
-  BCM4390 Wi-Fi firmware, NVRAM, CLM and TX-cap blobs
-  BCM4390 Bluetooth patch RAM (brcm/BCM.hcd or the vendor name the driver asks)
+  BCM4390 Wi-Fi firmware, NVRAM, CLM and TX-cap blobs, stored as the names
+  bcmdhd requests under brcm/ (brcmfmac4390b1-pcie.bin and its board files)
+  BCM4390 Bluetooth patch RAM (brcm/BCM.google,komodo.hcd and brcm/BCM.hcd,
+  from the stock brcm/BCM_200.hcd)
   AoC image for board 0x40802 / KM4, stored as google/zumapro/aoc.bin
   USF sensor registry under google/usf/komodo/
   CS35L41 speaker-protection firmware named for subsystem komodo
@@ -54,7 +56,7 @@ FILES = [
     ("firmware/cs40l26-dvl.bin", "cs40l26-dvl.bin", False),
     ("firmware/cs40l26-dbc.bin", "cs40l26-dbc.bin", False),
     ("firmware/cs40l26-calib.wmfw", "cs40l26-calib.wmfw", False),
-    ("firmware/brcm/BCM.hcd", "brcm/BCM.hcd", False),
+    ("firmware/brcm/BCM_200.hcd", "brcm/BCM.hcd", False),
     ("firmware/aoc.bin", "google/zumapro/aoc.bin", False),
     ("etc/sensors/registry", "google/usf/komodo", False),
     ("firmware/cs35l41-dsp1-spk-prot.wmfw",
@@ -64,13 +66,41 @@ FILES = [
     ("firmware/R-cs35l41-dsp1-spk-prot.bin",
      "cirrus/cs35l41-dsp1-spk-prot-komodo-r.bin", False),
 ]
-# BCM4390 Wi-Fi: firmware, NVRAM, CLM and TX-cap blobs. bcmdhd appends the
-# chip revision or SKU itself. Prefixes cover the names Pixel vendor images
-# have used; extract copies every matching file under firmware/.
-WIFI_PREFIXES = (
-    "fw_bcmdhd.bin_", "bcmdhd.cal_", "bcmdhd_clm.blob_", "bcmdhd_txcap.blob_",
-    "fw_bcmdhd.bin", "bcmdhd.cal", "bcmdhd_clm.blob", "bcmdhd_txcap.blob",
+# BCM4390 Wi-Fi names bcmdhd requests under brcm/. Stock vendor images may
+# ship these names already, or the older bcmdhd names with the same suffixes.
+WIFI_DESTS = (
+    "brcmfmac4390b1-pcie.bin",
+    "brcmfmac4390b1-pcie.txt",
+    "brcmfmac4390b1-pcie.clm_blob",
+    "brcmfmac4390b1-pcie.txcap_blob",
+    "brcmfmac4390b1-pcie.bin_4390_b1",
+    "brcmfmac4390b1-pcie.txt_4390_b1",
+    "brcmfmac4390b1-pcie.clm_blob_4390_b1",
+    "brcmfmac4390b1-pcie.txcap_blob_4390_b1",
+    "brcmfmac4390b1-pcie.txt_USI_G6BB_6313_V13",
+    "brcmfmac4390b1-pcie.txt_USI_G6BB_6321_V21",
+    "brcmfmac4390b1-pcie.txt_USI_G6BB_6325_V25",
+    "brcmfmac4390b1-pcie.txt_USI_G6BB_6327_V27",
 )
+WIFI_FROM_BCMDHD = {
+    "fw_bcmdhd.bin": "brcmfmac4390b1-pcie.bin",
+    "bcmdhd.cal": "brcmfmac4390b1-pcie.txt",
+    "bcmdhd_clm.blob": "brcmfmac4390b1-pcie.clm_blob",
+    "bcmdhd_txcap.blob": "brcmfmac4390b1-pcie.txcap_blob",
+}
+BT_DESTS = ("brcm/BCM.google,komodo.hcd", "brcm/BCM.hcd")
+
+
+def wifi_store_name(name):
+    """Destination basename under brcm/ for a vendor Wi-Fi firmware file."""
+    if name in WIFI_DESTS:
+        return name
+    for src, dest in WIFI_FROM_BCMDHD.items():
+        if name == src:
+            return dest
+        if name.startswith(src + "_"):
+            return dest + name[len(src):]
+    return None
 
 
 def run(*cmd, **kw):
@@ -189,13 +219,36 @@ def extract(args):
             else:
                 dump(vendor, src, out / dest)
             copied += 1
-        try:
-            wifi = [n for n, d in listing(vendor, "firmware")
-                    if not d and n.startswith(WIFI_PREFIXES)]
-        except subprocess.CalledProcessError:
-            wifi = []
-        for name in sorted(wifi):
-            dump(vendor, f"firmware/{name}", out / "bcmdhd" / name)
+            if dest == "brcm/BCM.hcd":
+                for extra in BT_DESTS:
+                    if extra != dest:
+                        target = out / extra
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_bytes((out / dest).read_bytes())
+                        os.chmod(target, 0o644)
+        if not (out / "brcm/BCM.hcd").is_file():
+            try:
+                names = [n for n, _ in listing(vendor, "firmware/brcm")]
+            except subprocess.CalledProcessError:
+                names = []
+            if "BCM.hcd" in names:
+                dump(vendor, "firmware/brcm/BCM.hcd", out / "brcm/BCM.hcd")
+                copied += 1
+                for extra in BT_DESTS:
+                    if extra != "brcm/BCM.hcd":
+                        target = out / extra
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_bytes((out / "brcm/BCM.hcd").read_bytes())
+                        os.chmod(target, 0o644)
+        wifi = []
+        for directory in ("firmware", "firmware/brcm"):
+            try:
+                wifi.extend((directory, n) for n, d in listing(vendor, directory)
+                            if not d and wifi_store_name(n))
+            except subprocess.CalledProcessError:
+                pass
+        for directory, name in sorted(wifi):
+            dump(vendor, f"{directory}/{name}", out / "brcm" / wifi_store_name(name))
             copied += 1
         build = debugfs(vendor, "cat build.prop")
     for line in build.splitlines():

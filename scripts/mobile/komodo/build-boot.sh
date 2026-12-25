@@ -55,6 +55,10 @@ sound/soc/codecs/snd-soc-cs35l41-spi sound/soc/google/snd-soc-google-aoc
 drivers/bluetooth/hci_aoc
 drivers/input/touchscreen/touch_bus_negotiator drivers/input/misc/aoc-gesture-wake
 drivers/power/supply/max77759_charger
+drivers/cpufreq/cpufreq-touch-boost
+drivers/net/wireless/broadcom/brcm80211/brcmutil/brcmutil
+drivers/net/wireless/broadcom/brcm80211/brcmfmac/brcmfmac
+drivers/bluetooth/btbcm drivers/bluetooth/hci_uart
 net/nfc/nfc net/nfc/nci/nci drivers/nfc/st-nci/st-nci drivers/nfc/st-nci/st-nci_i2c"
 
 kernel="" firmware="" busybox_rpm="" mali_fw="" avb_key="" dropbear=""

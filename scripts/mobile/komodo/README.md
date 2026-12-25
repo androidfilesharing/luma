@@ -3,8 +3,12 @@
 
 - `firmware.py`: extracts Google's firmware from the komodo factory image
   named in `devices/google/komodo/INSTALL.md` and checks a firmware tree
-  against `firmware.manifest`. The firmware is not redistributable; it never
-  enters git and stays on the machine that builds the image. The committed
+  against `firmware.manifest`. Wi-Fi blobs are stored as the `brcm/` names
+  bcmdhd requests; Bluetooth patch RAM is stored as `brcm/BCM.hcd` and
+  `brcm/BCM.google,komodo.hcd`. The firmware is not redistributable; it never
+  enters git and stays on the machine that builds the image. The initramfs
+  also loads firmware unpacked on the phone under
+  `/var/lib/luma-komodo/firmware`. The committed
   manifest is empty until the rooted `/vendor/firmware` extract from
   `DP21.261204.009` is done.
 - `build-boot.sh`: builds `luma-komodo-boot.img` (or

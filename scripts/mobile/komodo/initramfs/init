@@ -320,6 +320,13 @@ cmp -s /luma/handheld/luma-greeter-handheld.dconf "$greeter_dst" ||
 	cp /luma/handheld/luma-greeter-handheld.dconf "$greeter_dst" ||
 	say "could not install the login screen's handheld defaults"
 echo LUMA_DEVICE_CLASS=handheld > /run/environment.d/90-luma-handheld.conf
+# Belt and suspenders with the device tree chassis-type: Luma reads
+# /etc/luma-device-class when the DT property is absent.
+if [ ! -f /sysroot/etc/luma-device-class ] ||
+	[ "$(cat /sysroot/etc/luma-device-class)" != handheld ]; then
+	echo handheld > /sysroot/etc/luma-device-class ||
+		say "could not write /etc/luma-device-class"
+fi
 # Panel outline (rounded corners, camera) for the Shell. A device package
 # would ship it as /usr/share/luma/display-geometry.json; until there is one
 # it goes where the owner override lives.
@@ -381,6 +388,74 @@ ExecStart=/usr/bin/dconf update
 WantedBy=multi-user.target
 EOF
 ln -sf ../luma-komodo-dconf-update.service /run/systemd/system/multi-user.target.wants/
+# Default mutter scale for the KM4 panel (1344x2992 at 120 Hz, scale
+# 8/3 so the logical size is 504x1122). Written only when monitors.xml
+# is absent, so a later user or GDM choice is kept.
+mkdir -p /run/luma-komodo-display
+cat > /run/luma-komodo-display/monitors.xml <<'EOF'
+<?xml version="1.0"?>
+<monitors version="2">
+  <configuration>
+    <logicalmonitor>
+      <x>0</x>
+      <y>0</y>
+      <scale>2.6666666666666665</scale>
+      <primary>yes</primary>
+      <monitor>
+        <monitorspec>
+          <connector>DSI-1</connector>
+          <vendor>unknown</vendor>
+          <product>unknown</product>
+          <serial>unknown</serial>
+        </monitorspec>
+        <mode>
+          <width>1344</width>
+          <height>2992</height>
+          <rate>120.000</rate>
+        </mode>
+      </monitor>
+    </logicalmonitor>
+  </configuration>
+</monitors>
+EOF
+cat > /run/luma-komodo-display/seed-scale <<'EOF'
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Write the default monitors.xml only when the destination does not exist.
+seed() {
+	dest=$1
+	owner=$2
+	[ -e "$dest" ] && return 0
+	mkdir -p "${dest%/*}" || return 0
+	cp /run/luma-komodo-display/monitors.xml "$dest" || return 0
+	[ -n "$owner" ] && chown "$owner" "${dest%/*}" "$dest"
+}
+if id gdm >/dev/null 2>&1; then
+	seed /var/lib/gdm/.config/monitors.xml gdm:gdm
+else
+	seed /var/lib/gdm/.config/monitors.xml ""
+fi
+mkdir -p /etc/skel
+seed /etc/skel/.config/monitors.xml ""
+for home in /home/*; do
+	[ -d "$home" ] || continue
+	seed "$home/.config/monitors.xml" "$(stat -c %u:%g "$home")"
+done
+EOF
+chmod 0755 /run/luma-komodo-display/seed-scale
+cat > /run/systemd/system/luma-komodo-display-scale.service <<'EOF'
+[Unit]
+Description=Luma komodo: seed the default display scale
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/run/luma-komodo-display/seed-scale
+
+[Install]
+WantedBy=multi-user.target
+EOF
+ln -sf ../luma-komodo-display-scale.service /run/systemd/system/multi-user.target.wants/
 # GPU: Fedora 44's Mesa 26.2 has no Mali-G715. When the private Mesa 26.3 from
 # scripts/mobile/komodo/mesa is installed, user sessions use it.
 install -m 0755 /luma/mesa/90-luma-komodo-gpu /run/systemd/user-environment-generators/
@@ -439,6 +514,13 @@ mkdir -p /run/luma-komodo-firmware /run/luma-komodo-modules
 # Files in /run are var_run_t, which SELinux will not load modules from: the
 # units that insmod from here relabel the copies modules_object_t first.
 cp -r /lib/firmware/. /run/luma-komodo-firmware/
+# Locally extracted proprietary firmware on userdata (Wi-Fi, Bluetooth,
+# haptics, regulatory.db) overlays the initramfs copies. --firmware staging
+# above is unchanged; this directory wins when both are present.
+if [ -d /sysroot/var/lib/luma-komodo/firmware ] &&
+	[ -n "$(ls -A /sysroot/var/lib/luma-komodo/firmware 2>/dev/null)" ]; then
+	cp -a /sysroot/var/lib/luma-komodo/firmware/. /run/luma-komodo-firmware/ 2>/dev/null || true
+fi
 echo -n /run/luma-komodo-firmware > /sys/module/firmware_class/parameters/path
 cp /luma/modules/*.ko /run/luma-komodo-modules/ 2>/dev/null
 # With kernel-modules-luma-komodo installed, udev may autoload these modules from

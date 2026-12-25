@@ -148,6 +148,22 @@ class KomodoProfile(unittest.TestCase):
         self.assertIn(
             "ConditionPathExists=/run/luma-komodo-modules/cpufreq-touch-boost.ko",
             init)
+        self.assertIn("drivers/cpufreq/cpufreq-touch-boost", build)
+        self.assertIn("brcmfmac", build)
+        self.assertIn("hci_uart", build)
+        self.assertIn(
+            "cp -a /sysroot/var/lib/luma-komodo/firmware/. /run/luma-komodo-firmware/",
+            init)
+        overlay = init.split(
+            "echo -n /run/luma-komodo-firmware > /sys/module/firmware_class/parameters/path",
+            1)[0]
+        self.assertIn("/sysroot/var/lib/luma-komodo/firmware", overlay)
+        self.assertIn("luma-device-class", init)
+        self.assertIn("luma-komodo-display-scale.service", init)
+        self.assertIn("<connector>DSI-1</connector>", init)
+        self.assertIn("<scale>2.6666666666666665</scale>", init)
+        self.assertIn("<vendor>unknown</vendor>", init)
+        self.assertIn("Before=display-manager.service", init)
 
     def test_debug_init_offers_usb_ncm_without_release_access(self):
         init = (ROOT / "scripts/mobile/komodo/initramfs/init").read_text()
@@ -204,6 +220,10 @@ class KomodoProfile(unittest.TestCase):
         self.assertIn("never committed", firmware)
         self.assertIn("cs40l26.wmfw", firmware)
         self.assertIn("BCM4390", firmware)
+        self.assertIn("brcmfmac4390b1-pcie.bin", firmware)
+        self.assertIn("brcmfmac4390b1-pcie.txt_USI_G6BB_6327_V27", firmware)
+        self.assertIn("BCM.google,komodo.hcd", firmware)
+        self.assertIn("BCM_200.hcd", firmware)
         self.assertIn("0x40802", firmware)
         self.assertIn("KM4", firmware)
         self.assertIn("cs35l41", firmware)
