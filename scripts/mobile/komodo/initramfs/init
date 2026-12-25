@@ -567,6 +567,7 @@ ln -sf ../luma-komodo-usbc.service /run/systemd/system/multi-user.target.wants/
 cat > /run/systemd/system/luma-komodo-touch-boost.service <<'EOF'
 [Unit]
 Description=Luma komodo: raise the CPU frequency floors while touching
+ConditionPathExists=/run/luma-komodo-modules/cpufreq-touch-boost.ko
 ConditionPathExists=!/var/lib/luma-komodo/touch-boost-off
 
 [Service]

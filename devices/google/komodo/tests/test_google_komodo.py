@@ -144,6 +144,10 @@ class KomodoProfile(unittest.TestCase):
         self.assertIn("release builds need --firmware", build)
         self.assertIn("--lz4-kernel", build)
         self.assertIn("luma-komodo-debug-boot.img", build)
+        init = (ROOT / "scripts/mobile/komodo/initramfs/init").read_text()
+        self.assertIn(
+            "ConditionPathExists=/run/luma-komodo-modules/cpufreq-touch-boost.ko",
+            init)
 
     def test_debug_init_offers_usb_ncm_without_release_access(self):
         init = (ROOT / "scripts/mobile/komodo/initramfs/init").read_text()
