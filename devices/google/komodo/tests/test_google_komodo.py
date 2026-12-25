@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: Apache-2.0
+import hashlib
+from pathlib import Path
+import re
+import tomllib
+import unittest
+
+DEVICE = Path(__file__).resolve().parents[1]
+ROOT = DEVICE.parents[2]
+
+IDENTITY = {"efs", "efs_backup", "modem_userdata", "persist", "devinfo"}
+
+# The phone's GPT partition names, matching the Tensor layout husky records
+# and the Pixel 9 boot partition size of 64 MiB.
+PARTITIONS = set("""
+abl_a abl_b bl1_a bl1_b bl2_a bl2_b bl31_a bl31_b blenv boot_a boot_b devinfo
+dpm_a dpm_b dram_train_a dram_train_b dtbo_a dtbo_b efs efs_backup fips frp
+gcf_a gcf_b gsa_a gsa_b gsa_bl1_a gsa_bl1_b init_boot_a init_boot_b klog
+ldfw_a ldfw_b metadata mfg_data misc modem_a modem_b modem_userdata pbl_a pbl_b
+persist pinfo pvmfw_a pvmfw_b super trusty_persist trusty_userdata tzsw_a
+tzsw_b ufs_internal userdata vbmeta_a vbmeta_b vbmeta_system_a vbmeta_system_b
+vbmeta_vendor_a vbmeta_vendor_b vendor_boot_a vendor_boot_b
+vendor_kernel_boot_a vendor_kernel_boot_b
+""".split())
+
+
+def load(name):
+    return tomllib.loads((DEVICE / name).read_text())
+
+
+class KomodoProfile(unittest.TestCase):
+    def test_experimental_tier_and_soc(self):
+        device = load("device.toml")
+        soc = tomllib.loads((ROOT / "socs/google/zumapro/soc.toml").read_text())
+        self.assertEqual(device["tier"], "experimental")
+        self.assertEqual(device["soc"], "google/zumapro")
+        self.assertEqual(device["fastboot_product"], "komodo")
+        self.assertEqual(device["year"], 2024)
+        self.assertEqual(device["maintainers"], ["@androidfilesharing"])
+        self.assertEqual(soc["boot"]["format"], "android-boot-v4")
+        self.assertEqual(soc["kernel"]["branch"], "zumapro")
+        self.assertIn("google,komodo", device["kit"]["compatible"])
+
+    def test_no_published_release_is_invented(self):
+        device = load("device.toml")
+        self.assertNotIn("releases", device)
+        self.assertNotIn("device_repo", device)
+        self.assertEqual(device["updates"]["ostree_ref"], "luma/1/aarch64/nightly")
+
+    def test_kernel_uses_the_luma_zumapro_branch_layout(self):
+        kernel = load("device.toml")["kernel"]
+        self.assertEqual(kernel["tag"], "luma-kernel-7.2.15-zumapro")
+        self.assertEqual(kernel["release"], "7.2.15-zumapro")
+        self.assertEqual(kernel["config"], "luma/config/zumapro.fragment")
+        self.assertEqual(kernel["dtb"], "google/zumapro-komodo.dtb")
+        build = (ROOT / "scripts/mobile/komodo/build-boot.sh").read_text()
+        self.assertIn("luma/config/luma.fragment", build)
+        self.assertIn("scripts/kconfig/merge_config.sh", build)
+        self.assertIn("exynos/google/zumapro-komodo.dtb", build)
+
+    def test_kernel_package_carries_this_kernels_modules_only(self):
+        kernel = load("device.toml")["kernel"]
+        self.assertEqual(kernel["package"], "kernel-modules-luma-komodo")
+        self.assertNotIn("build", kernel)
+        spec = (ROOT / "packaging/rpm/kernel-modules-luma-komodo.spec").read_text()
+        self.assertIn(f"%global kver {kernel['release']}\n", spec)
+        self.assertIn(f"Version:        {kernel['release'].split('-')[0]}\n", spec)
+        self.assertNotIn("device-boot", spec.split("%files", 1)[1])
+        self.assertNotIn("Requires:", spec.replace("BuildRequires:", ""))
+        build = (ROOT / "scripts/mobile/komodo/build-boot.sh").read_text()
+        loaded = re.search(r'^modules="(.*?)"', build, re.S | re.M).group(1).split()
+        checked = re.search(r"for k in (.*?); do", spec, re.S).group(1).replace("\\", " ").split()
+        self.assertEqual(checked, loaded)
+        self.assertIn('INSTALL_MOD_PATH="$out/modules" INSTALL_MOD_STRIP=1 modules_install', build)
+        self.assertNotIn("llvm-strip", build)
+        self.assertIn("Module signature appended", build)
+
+    def test_identity_partitions_are_preserved(self):
+        preserve = set(load("device.toml")["install"]["preserve"])
+        self.assertTrue(IDENTITY <= preserve)
+
+    def test_every_partition_but_userdata_is_preserved(self):
+        preserve = load("device.toml")["install"]["preserve"]
+        self.assertEqual(len(preserve), len(set(preserve)))
+        self.assertEqual(set(preserve), PARTITIONS - {"userdata"})
+
+    def test_only_userdata_is_written(self):
+        device = load("device.toml")
+        flashed = [step.split()[1] for step in device["kit"]["flash"] if step.startswith("flash ")]
+        self.assertEqual(flashed, ["userdata"])
+        self.assertEqual(device["kit"]["flash"],
+                         ["flash userdata {userdata}", "boot {boot}"])
+        guide = (DEVICE / "INSTALL.md").read_text()
+        written = re.findall(r"fastboot\s+(?:flash|erase|format)(?::\S+)?\s+(\S+)", guide)
+        self.assertEqual(written, ["userdata"])
+        self.assertNotIn("--set-active", guide)
+        self.assertNotIn("flashing lock", guide)
+
+    def test_storage_other_than_userdata_is_read_only(self):
+        init = (ROOT / "scripts/mobile/komodo/initramfs/init").read_text()
+        protect = init.index("# --- 1b.")
+        root = init.index("# --- 2. LumaRoot")
+        self.assertLess(protect, root)
+        block = init[protect:root]
+        self.assertIn('case "$(readlink -f "$b")" in */*.ufs/*) ;; *) continue ;; esac', block)
+        self.assertIn('ufs_ro "$disk"', block)
+        self.assertIn('[ "/dev/${p##*/}" != "$userdata" ] || continue', block)
+        self.assertIn('blockdev --setro "/dev/$1"', block)
+        self.assertIn('fallback "userdata is read-only"', block)
+        preserved = set(load("device.toml")["install"]["preserve"])
+        checked = set(re.search(r"for name in ([a-z_ ]+); do", block).group(1).split())
+        self.assertTrue(IDENTITY <= checked)
+        self.assertTrue(IDENTITY <= preserved)
+        self.assertIn('ENV{ID_PATH}=="platform-*.ufs-*", ENV{UDISKS_IGNORE}="1"', block)
+
+    def test_avb_footer_matches_komodo_abl(self):
+        boot = load("boot.toml")
+        self.assertEqual(boot["partition_size"], 64 * 1024 * 1024)
+        self.assertEqual(boot["avb"]["footer"], "hash")
+        self.assertEqual(boot["avb"]["algorithm"], "SHA256_RSA4096")
+        self.assertEqual(boot["avb"]["vbmeta"], "untouched")
+        self.assertEqual(boot["dtbo"]["policy"], "stock")
+        self.assertIn("arm64.nomte", boot["cmdline"]["args"])
+        self.assertNotIn("earlycon", " ".join(boot["cmdline"]["args"]))
+
+    def test_command_line_names_the_phone_image(self):
+        cmdline = load("boot.toml")["cmdline"]
+        self.assertEqual(cmdline["generated"], ["pmos_root_uuid", "pmos_boot_uuid", "ostree"])
+        for arg in cmdline["args"]:
+            self.assertFalse(arg.startswith(("pmos_", "ostree=")), arg)
+        init = (ROOT / "scripts/mobile/komodo/initramfs/init").read_text()
+        self.assertIn("pmos_root_uuid=", init)
+        self.assertNotIn("03797c05-cf87-4eda-adc4-6ce111baf2d3", init)
+        self.assertIn(". /luma/lib/ostree-boot.sh", init)
+        self.assertIn("luma_ostree_resolve", init)
+        self.assertNotIn("ostree/deploy/", init)
+
+    def test_boot_builder_embeds_dtb_and_uncompressed_initramfs(self):
+        build = (ROOT / "scripts/mobile/komodo/build-boot.sh").read_text()
+        self.assertIn("INITRAMFS_COMPRESSION_NONE", build)
+        self.assertIn("CONFIG_CMDLINE_FORCE", build)
+        self.assertIn("luma-ostree-boot.sh", build)
+        self.assertIn("--debug", build)
+        self.assertIn("release builds need --firmware", build)
+        self.assertIn("--lz4-kernel", build)
+        self.assertIn("luma-komodo-debug-boot.img", build)
+
+    def test_debug_init_offers_usb_ncm_without_release_access(self):
+        init = (ROOT / "scripts/mobile/komodo/initramfs/init").read_text()
+        self.assertIn("/luma/debug", init)
+        self.assertIn("usb_gadget/luma", init)
+        self.assertIn("ncm.usb0", init)
+        self.assertIn("dropbear", init)
+
+    def test_firmware_manifest_is_exact(self):
+        device = load("device.toml")
+        manifest = (DEVICE / "firmware.manifest").read_bytes()
+        self.assertEqual(hashlib.sha256(manifest).hexdigest(),
+                         device["firmware"]["manifest_sha256"])
+        self.assertEqual(device["firmware"]["files"], 0)
+        self.assertEqual(manifest, b"H\t0\t-\t-\t-\n")
+
+    def test_firmware_extractor_never_commits_blobs(self):
+        firmware = (ROOT / "scripts/mobile/komodo/firmware.py").read_text()
+        self.assertIn("never committed", firmware)
+        self.assertIn("cs40l26.wmfw", firmware)
+        self.assertIn("BCM4390", firmware)
+        self.assertIn("0x40802", firmware)
+        self.assertIn("KM4", firmware)
+        self.assertIn("cs35l41", firmware)
+        self.assertIn("mali_csffw.bin", firmware)
+        guide = (DEVICE / "INSTALL.md").read_text()
+        self.assertIn("DP21.261204.009", guide)
+        self.assertIn("mali_csffw.bin", guide)
+
+    def test_display_geometry_matches_the_km4_panel(self):
+        import json
+        geometry = json.loads((ROOT / "config/mobile/display-geometry/google-komodo.json").read_text())
+        self.assertEqual(geometry["schema"], 1)
+        self.assertEqual(geometry["connector"], "DSI-1")
+        self.assertEqual(geometry["nativeWidth"], 1344)
+        self.assertEqual(geometry["nativeHeight"], 2992)
+        self.assertIn("KM4", geometry["provenance"])
+        self.assertIn("1008x2244", geometry["provenance"])
+        self.assertIn("exynosdrmfb", geometry["provenance"])
+        self.assertIn("19440000.dsi.0", geometry["provenance"])
+
+
+if __name__ == "__main__":
+    unittest.main()

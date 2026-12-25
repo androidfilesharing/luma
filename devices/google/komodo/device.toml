@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: Apache-2.0
+schema = 1
+vendor = "google"
+codename = "komodo"
+name = "Google Pixel 9 Pro XL"
+marketing_name = "Pixel 9 Pro XL"
+form_factor = "phone"
+year = 2024
+soc = "google/zumapro"
+tier = "experimental"
+maintainers = ["@androidfilesharing"]
+fastboot_product = "komodo"
+
+[kernel]
+# Tag is created on SimplyLuma/linux branch `zumapro` when the komodo work
+# there is published. The live bring-up tree is androidfilesharing/linux
+# branch `zumapro`. Working on the phone: Tensor G4, UFS, the KM4 panel
+# through DECON/DSIM, Synaptics TCM touch, CS40L26A haptics, BCM4390 Wi-Fi,
+# CS35L41 speakers, and through the AoC (board 0x40802 / KM4) the sensors,
+# speakers, microphones and Bluetooth.
+tag = "luma-kernel-7.2.15-zumapro"
+release = "7.2.15-zumapro"
+config = "luma/config/zumapro.fragment"
+# Relative to the SoC's dts_directory (arch/arm64/boot/dts/exynos): the
+# schema allows one directory level and Exynos boards sit at exynos/google/.
+dtb = "google/zumapro-komodo.dtb"
+# The modules of this kernel (packaging/rpm/kernel-modules-luma-komodo.spec,
+# built from scripts/mobile/komodo/build-boot.sh output by
+# scripts/packages/build-kernel-modules-luma-komodo.sh). It carries no boot
+# image: that holds Google's firmware and starts from RAM. No device
+# repository serves it yet, so there is no nightly build script.
+package = "kernel-modules-luma-komodo"
+
+[boot]
+config = "boot.toml"
+
+[firmware]
+# Google's firmware for the Pixel 9 Pro XL, not redistributable and never in
+# git. Rooted /vendor/firmware extraction from stock Android DP21.261204.009
+# is still pending, so this manifest lists no files yet. After extraction,
+# scripts/mobile/komodo/firmware.py writes the real hashes; until then a
+# --debug boot image may omit --firmware. The GPU's CSF firmware
+# (arm/mali/arch11.8/mali_csffw.bin.xz) comes from Luma's linux-firmware.
+manifest = "firmware.manifest"
+manifest_sha256 = "ef1745f080208fc4b524522f3402b3d12a8abdb56b83005222171a62006e16db"
+files = 0
+# Where a device package would install it; until komodo has one, the files
+# travel in the boot image and the initramfs points the loader at a copy.
+store = "/usr/lib/firmware"
+
+[install]
+guide = "INSTALL.md"
+method = "fastboot"
+# Every partition on the phone except userdata, as listed by its GPT on
+# Pixel 9 firmware. The install only writes userdata and starts the boot
+# image from RAM; nothing else may ever be erased or written: modem,
+# radio calibration and identity (IMEI) data, the bootloader chain, and
+# everything Google's factory image needs to restore the phone.
+preserve = [
+  "abl_a", "abl_b", "bl1_a", "bl1_b", "bl2_a", "bl2_b", "bl31_a", "bl31_b",
+  "blenv", "boot_a", "boot_b", "devinfo", "dpm_a", "dpm_b", "dram_train_a",
+  "dram_train_b", "dtbo_a", "dtbo_b", "efs", "efs_backup", "fips", "frp",
+  "gcf_a", "gcf_b", "gsa_a", "gsa_b", "gsa_bl1_a", "gsa_bl1_b",
+  "init_boot_a", "init_boot_b", "klog", "ldfw_a", "ldfw_b", "metadata",
+  "mfg_data", "misc", "modem_a", "modem_b", "modem_userdata", "pbl_a",
+  "pbl_b", "persist", "pinfo", "pvmfw_a", "pvmfw_b", "super",
+  "trusty_persist", "trusty_userdata", "tzsw_a", "tzsw_b", "ufs_internal",
+  "vbmeta_a", "vbmeta_b", "vbmeta_system_a", "vbmeta_system_b",
+  "vbmeta_vendor_a", "vbmeta_vendor_b", "vendor_boot_a", "vendor_boot_b",
+  "vendor_kernel_boot_a", "vendor_kernel_boot_b",
+]
+
+[updates]
+# The one ARM OS commit, unchanged.
+ostree_ref = "luma/1/aarch64/nightly"
+
+[kit]
+compatible = ["google,komodo"]
+# The boot image is started from RAM, never written to boot_a/boot_b.
+flash = [
+  "flash userdata {userdata}",
+  "boot {boot}",
+]

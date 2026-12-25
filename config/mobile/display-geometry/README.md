@@ -44,3 +44,8 @@ and camera rectangle in the device's vendor overlay (`config_mainDisplayShape`,
 `config_mainBuiltInDisplayCutoutRectApproximation`). Its 48 × 48 corner
 squares pass each curve's 45° point and keep the on-screen keyboard's outer
 keys clear of the bottom curves.
+
+The Pixel 9 Pro XL profile (`google-komodo.json`) is the KM4 panel,
+1344 × 2992 native (secondary 1008 × 2244), DSI-1. The camera rectangle
+comes from the device overlay `config_mainBuiltInDisplayCutoutRectApproximation`.
+Its 64 × 64 corner squares pass each curve's 45° point.
