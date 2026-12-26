@@ -14,7 +14,7 @@ fastboot_product = "komodo"
 [kernel]
 # Tag is created on SimplyLuma/linux branch `zumapro` when the komodo work
 # there is published. The live bring-up tree is androidfilesharing/linux
-# branch `zumapro` at 86cac35da5114e0760bb6d4b0293380158d60656.
+# branch `zumapro` at 686aacf3c372b3052462cbe46eaa1ae028600650.
 # Working on the phone: Tensor G4, UFS, the KM4 panel
 # through DECON/DSIM, Synaptics TCM touch, CS40L26A haptics, BCM4390 Wi-Fi,
 # CS35L41 speakers, and through the AoC (board 0x40802 / KM4) the sensors,
