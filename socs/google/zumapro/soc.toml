@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Shared configuration for every device on the Google Tensor G4 (zumapro) family:
+# Pixel 9 (tokay), Pixel 9 Pro (caiman), Pixel 9 Pro XL (komodo),
+# Pixel 9 Pro Fold (comet), Pixel 9a (tegu).
+# A device on this SoC sets `soc = "google/zumapro"` and only declares what differs.
+schema = 1
+vendor = "google"
+family = "zumapro"
+name = "Google Tensor G4 (zumapro)"
+arch = "aarch64"
+
+[kernel]
+repository = "https://github.com/SimplyLuma/linux"
+branch = "zumapro"
+dts_directory = "arch/arm64/boot/dts/exynos"
+
+[boot]
+# Pixel ABL: boot image header v4, A/B slots. The DTB is built into the kernel
+# (CONFIG_LUMA_EMBEDDED_DTB) because ABL's own DTB carries no initrd range, so
+# the initramfs is built in as well (CONFIG_INITRAMFS_SOURCE). komodo ABL
+# unpacks an uncompressed built-in initramfs (CONFIG_INITRAMFS_COMPRESSION_NONE).
+format = "android-boot-v4"
+page_size = 4096
+slots = "ab"
+dtb_in_boot_image = false
+
+[firmware]
+# Device firmware lives under this path on the phone, never in git.
+directory = "google/zumapro"

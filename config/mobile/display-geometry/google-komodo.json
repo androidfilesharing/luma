@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "connector": "DSI-1",
+  "nativeWidth": 1344,
+  "nativeHeight": 2992,
+  "cutouts": [
+    {"x": 615, "y": 0, "width": 115, "height": 199},
+    {"x": 0, "y": 0, "width": 64, "height": 64},
+    {"x": 1280, "y": 0, "width": 64, "height": 64},
+    {"x": 0, "y": 2928, "width": 64, "height": 64},
+    {"x": 1280, "y": 2928, "width": 64, "height": 64}
+  ],
+  "provenance": "Pixel 9 Pro XL (komodo) KM4 panel, DSI-1, 1344x2992 native (secondary 1008x2244). From the device overlay device/google/caimito komodo/overlay: config_mainBuiltInDisplayCutout (hole centred at (672, 99.5), radius 47) and config_mainBuiltInDisplayCutoutRectApproximation (camera: 614.5..729.5 x 0..199). Top and bottom corners are continuous curves about 224 px long; each 64 px corner square reaches past the curve's 45-degree point and keeps status content clear of the curves. Framebuffer is exynosdrmfb on card0-DSI-1; backlight is 19440000.dsi.0."
+}
