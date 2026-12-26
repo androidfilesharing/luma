@@ -60,17 +60,20 @@ test ! -e $m/vmlinuz && test ! -e $m/build && test ! -e $m/source
 # The modules the boot image loads after switch_root (build-boot.sh $modules).
 for k in drivers/soc/google/aoc drivers/soc/google/aoc-channel \
     drivers/soc/google/aoc-usf drivers/iio/common/aoc_usf/aoc-usf-iio \
+    drivers/firmware/cirrus/cs_dsp \
     sound/soc/codecs/snd-soc-wm-adsp \
     sound/soc/codecs/snd-soc-cs35l41-lib sound/soc/codecs/snd-soc-cs35l41 \
     sound/soc/codecs/snd-soc-cs35l41-spi sound/soc/google/snd-soc-google-aoc \
-    drivers/bluetooth/hci_aoc \
+    drivers/bluetooth/btqca drivers/bluetooth/hci_aoc \
     drivers/input/touchscreen/touch_bus_negotiator drivers/input/misc/aoc-gesture-wake \
     drivers/power/supply/max77759_charger \
     drivers/cpufreq/cpufreq-touch-boost \
+    lib/crypto/libarc4 net/wireless/cfg80211 net/mac80211/mac80211 \
     drivers/net/wireless/broadcom/brcm80211/brcmutil/brcmutil \
     drivers/net/wireless/broadcom/brcm80211/brcmfmac/brcmfmac \
     drivers/bluetooth/btbcm drivers/bluetooth/hci_uart \
     net/bluetooth/bnep/bnep \
+    drivers/mfd/cs40l50-core drivers/mfd/cs40l50-i2c drivers/input/misc/cs40l50-vibra \
     net/nfc/nfc net/nfc/nci/nci drivers/nfc/st-nci/st-nci drivers/nfc/st-nci/st-nci_i2c; do
   test -f $m/kernel/$k.ko
 done

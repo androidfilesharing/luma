@@ -624,7 +624,7 @@ ExecStart=-/usr/sbin/insmod /run/luma-komodo-modules/aoc-gesture-wake.ko
 # /var/lib/luma-komodo/audio-off. Both amplifiers are muted as soon as the
 # card exists, before speaker protection is armed: their power-on default is
 # 0 dB.
-ExecStart=/bin/sh -c '[ -e /var/lib/luma-komodo/audio-off ] && exit 0; cd /run/luma-komodo-modules && for m in snd-soc-wm-adsp snd-soc-cs35l41-lib snd-soc-cs35l41 snd-soc-cs35l41-spi snd-soc-google-aoc; do /usr/sbin/insmod $m.ko || [ -d /sys/module/$(echo $m | tr - _) ] || exit 1; done; for c in "Digital PCM Volume" "R Digital PCM Volume"; do /usr/bin/amixer -q -c aocaudio cset name="$c" 0 || exit 1; done'
+ExecStart=/bin/sh -c '[ -e /var/lib/luma-komodo/audio-off ] && exit 0; cd /run/luma-komodo-modules && for m in cs_dsp snd-soc-wm-adsp snd-soc-cs35l41-lib snd-soc-cs35l41 snd-soc-cs35l41-spi snd-soc-google-aoc; do /usr/sbin/insmod $m.ko || [ -d /sys/module/$(echo $m | tr - _) ] || exit 1; done; for c in "Digital PCM Volume" "R Digital PCM Volume"; do /usr/bin/amixer -q -c aocaudio cset name="$c" 0 || exit 1; done'
 # Arm the amplifiers' speaker protection with this phone's factory
 # calibration (persist, read-only); leaves them muted, and the UCM route
 # checks its report before it unmutes.
@@ -706,9 +706,9 @@ EOF
 ln -sf ../luma-komodo-nfc.service /run/systemd/system/multi-user.target.wants/
 
 # --- 9. Wi-Fi ----------------------------------------------------------------------
-# brcmfmac is a module on this kernel. Load it before NetworkManager, unless
-# the driver is already up or wlan0 already exists. bcmdhd, when built in,
-# brings wlan0 up on its own and this unit then does nothing.
+# cfg80211 and brcmfmac are modules. Load cfg80211 first so it requests
+# regulatory.db from the firmware directory already copied into /run, then
+# brcmutil and brcmfmac, which binds the BCM4390 at 14e4:4438.
 cat > /run/systemd/system/luma-komodo-wifi.service <<'EOF'
 [Unit]
 Description=Luma komodo: Wi-Fi driver
@@ -720,9 +720,24 @@ ConditionPathExists=/run/luma-komodo-modules/brcmfmac.ko
 Type=oneshot
 RemainAfterExit=yes
 ExecStartPre=-/usr/bin/chcon -R -t modules_object_t /run/luma-komodo-modules
-ExecStart=/bin/sh -c '[ -d /sys/module/brcmfmac ] && exit 0; [ -d /sys/class/net/wlan0 ] && exit 0; cd /run/luma-komodo-modules && /usr/sbin/insmod brcmutil.ko || [ -d /sys/module/brcmutil ] || exit 1; /usr/sbin/insmod brcmfmac.ko || [ -d /sys/module/brcmfmac ]'
+ExecStart=/bin/sh -c '[ -d /sys/module/brcmfmac ] && exit 0; [ -d /sys/class/net/wlan0 ] && exit 0; cd /run/luma-komodo-modules && /usr/sbin/insmod cfg80211.ko || [ -d /sys/module/cfg80211 ] || exit 1; /usr/sbin/insmod brcmutil.ko || [ -d /sys/module/brcmutil ] || exit 1; /usr/sbin/insmod brcmfmac.ko || [ -d /sys/module/brcmfmac ]'
 EOF
 ln -sf ../luma-komodo-wifi.service /run/systemd/system/multi-user.target.wants/
+# CS40L50 haptics are modules so their firmware is requested after
+# /run/luma-komodo-firmware is populated. cs_dsp is their modular dependency.
+cat > /run/systemd/system/luma-komodo-haptics.service <<'EOF'
+[Unit]
+Description=Luma komodo: CS40L50 haptics
+After=local-fs.target
+ConditionPathExists=/run/luma-komodo-modules/cs40l50-core.ko
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/bin/chcon -R -t modules_object_t /run/luma-komodo-modules
+ExecStart=/bin/sh -c 'cd /run/luma-komodo-modules && for m in cs_dsp cs40l50-core cs40l50-i2c cs40l50-vibra; do /usr/sbin/insmod $m.ko || [ -d /sys/module/$(echo $m | tr - _) ] || exit 1; done'
+EOF
+ln -sf ../luma-komodo-haptics.service /run/systemd/system/multi-user.target.wants/
 # bcmdhd also registers wlan1 (a second interface for Android's concurrency
 # HAL) and aware_nmi0 (Wi-Fi Aware); NetworkManager would list them as extra
 # Wi-Fi adapters. Only wlan0 is for users.

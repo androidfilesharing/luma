@@ -44,22 +44,25 @@ busybox_rpm_sha256=713dc842b23ad0a123f7d9e65612755bf5cae51b0585586bf3cfc7907f1f9
 # The same firmware compressed as .bin.xz is also accepted.
 mali_fw_sha256=98ef32f43f05d03711580fb78f44a5b24dcd1f8a2f3ab09a25410fb3d39d7e1d
 mali_fw_xz_sha256=85ac358396b70c426dcffec9951fd51653186b5341ebcb03f83773c44e952a93
-# Modular drivers, loaded after switch_root by the init's units. CS35L41_SPI
-# selects the core codec and WM_ADSP; TCPCI_MAXIM and FW_CS_DSP are built in
-# on the zumapro fragment.
+# Modular drivers, loaded after switch_root by the init's units. TCPCI_MAXIM
+# is built in. cfg80211, cs_dsp and the CS40L50 drivers are modules so they
+# load after the firmware directory is in /run. hci_uart depends on btqca.
 modules="drivers/soc/google/aoc drivers/soc/google/aoc-channel
 drivers/soc/google/aoc-usf drivers/iio/common/aoc_usf/aoc-usf-iio
+drivers/firmware/cirrus/cs_dsp
 sound/soc/codecs/snd-soc-wm-adsp
 sound/soc/codecs/snd-soc-cs35l41-lib sound/soc/codecs/snd-soc-cs35l41
 sound/soc/codecs/snd-soc-cs35l41-spi sound/soc/google/snd-soc-google-aoc
-drivers/bluetooth/hci_aoc
+drivers/bluetooth/btqca drivers/bluetooth/hci_aoc
 drivers/input/touchscreen/touch_bus_negotiator drivers/input/misc/aoc-gesture-wake
 drivers/power/supply/max77759_charger
 drivers/cpufreq/cpufreq-touch-boost
+lib/crypto/libarc4 net/wireless/cfg80211 net/mac80211/mac80211
 drivers/net/wireless/broadcom/brcm80211/brcmutil/brcmutil
 drivers/net/wireless/broadcom/brcm80211/brcmfmac/brcmfmac
 drivers/bluetooth/btbcm drivers/bluetooth/hci_uart
 net/bluetooth/bnep/bnep
+drivers/mfd/cs40l50-core drivers/mfd/cs40l50-i2c drivers/input/misc/cs40l50-vibra
 net/nfc/nfc net/nfc/nci/nci drivers/nfc/st-nci/st-nci drivers/nfc/st-nci/st-nci_i2c"
 
 kernel="" firmware="" busybox_rpm="" mali_fw="" avb_key="" dropbear=""
@@ -240,6 +243,35 @@ for m in $modules; do
 		{ echo "$m.ko is not signed" >&2; exit 1; }
 	install -m 0644 "$ko" "$work/root/luma/modules/"
 done
+# Every packed module's modules.dep entries must themselves be packed.
+# Built-in code does not appear in modules.dep.
+depfile=$out/modules/lib/modules/$release/modules.dep
+[ -f "$depfile" ] || { echo "no modules.dep at $depfile" >&2; exit 1; }
+python3 - "$depfile" "$work/root/luma/modules" <<'EOF'
+import pathlib, sys
+depfile, packed_dir = sys.argv[1], pathlib.Path(sys.argv[2])
+packed = {p.name for p in packed_dir.glob("*.ko")}
+missing = []
+for line in pathlib.Path(depfile).read_text().splitlines():
+    if ":" not in line:
+        continue
+    left, right = line.split(":", 1)
+    name = pathlib.Path(left.strip()).name
+    if name not in packed:
+        continue
+    for dep in right.split():
+        dep_name = pathlib.Path(dep).name
+        if dep_name not in packed:
+            missing.append(f"{name} needs {dep_name}")
+if missing:
+    raise SystemExit("unpacked module dependencies:\n" + "\n".join(missing))
+print(f"modules.dep closure ok for {len(packed)} modules")
+EOF
+brcmfmac=$work/root/luma/modules/brcmfmac.ko
+[ -f "$brcmfmac" ] || { echo "brcmfmac.ko was not packed" >&2; exit 1; }
+modinfo -F alias "$brcmfmac" | grep -qx 'pci:v000014E4d00004438sv\*sd\*bc02sc80i\*' ||
+	modinfo -F alias "$brcmfmac" | grep -q 'pci:v000014E4d00004438' ||
+	{ echo "brcmfmac.ko does not list the BCM4390 PCIe alias" >&2; exit 1; }
 k -j"$(nproc)" Image
 
 payload=$obj/arch/arm64/boot/Image
