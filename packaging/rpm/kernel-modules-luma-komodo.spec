@@ -71,6 +71,7 @@ for k in drivers/soc/google/aoc drivers/soc/google/aoc-channel \
     lib/crypto/libarc4 net/wireless/cfg80211 net/mac80211/mac80211 \
     drivers/net/wireless/broadcom/brcm80211/brcmutil/brcmutil \
     drivers/net/wireless/broadcom/brcm80211/brcmfmac/brcmfmac \
+    drivers/net/wireless/broadcom/brcm80211/brcmfmac/wcc/brcmfmac-wcc \
     drivers/bluetooth/btbcm drivers/bluetooth/hci_uart \
     net/bluetooth/bnep/bnep \
     drivers/mfd/cs40l50-core drivers/mfd/cs40l50-i2c drivers/input/misc/cs40l50-vibra \

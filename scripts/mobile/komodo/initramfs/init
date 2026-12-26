@@ -708,7 +708,10 @@ ln -sf ../luma-komodo-nfc.service /run/systemd/system/multi-user.target.wants/
 # --- 9. Wi-Fi ----------------------------------------------------------------------
 # cfg80211 and brcmfmac are modules. Load cfg80211 first so it requests
 # regulatory.db from the firmware directory already copied into /run, then
-# brcmutil and brcmfmac, which binds the BCM4390 at 14e4:4438.
+# brcmutil and brcmfmac, which binds the BCM4390 at 14e4:4438. brcmfmac-wcc
+# registers the firmware vendor and must load immediately after brcmfmac,
+# before the dongle firmware boot asks for it. Load wcc even when brcmfmac
+# is already up.
 cat > /run/systemd/system/luma-komodo-wifi.service <<'EOF'
 [Unit]
 Description=Luma komodo: Wi-Fi driver
@@ -720,7 +723,7 @@ ConditionPathExists=/run/luma-komodo-modules/brcmfmac.ko
 Type=oneshot
 RemainAfterExit=yes
 ExecStartPre=-/usr/bin/chcon -R -t modules_object_t /run/luma-komodo-modules
-ExecStart=/bin/sh -c '[ -d /sys/module/brcmfmac ] && exit 0; [ -d /sys/class/net/wlan0 ] && exit 0; cd /run/luma-komodo-modules && /usr/sbin/insmod cfg80211.ko || [ -d /sys/module/cfg80211 ] || exit 1; /usr/sbin/insmod brcmutil.ko || [ -d /sys/module/brcmutil ] || exit 1; /usr/sbin/insmod brcmfmac.ko || [ -d /sys/module/brcmfmac ]'
+ExecStart=/bin/sh -c 'cd /run/luma-komodo-modules && /usr/sbin/insmod cfg80211.ko || [ -d /sys/module/cfg80211 ] || exit 1; /usr/sbin/insmod brcmutil.ko || [ -d /sys/module/brcmutil ] || exit 1; /usr/sbin/insmod brcmfmac.ko || [ -d /sys/module/brcmfmac ] || exit 1; /usr/sbin/insmod brcmfmac-wcc.ko || [ -d /sys/module/brcmfmac_wcc ]'
 EOF
 ln -sf ../luma-komodo-wifi.service /run/systemd/system/multi-user.target.wants/
 # CS40L50 haptics are modules so their firmware is requested after
