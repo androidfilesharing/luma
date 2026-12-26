@@ -133,7 +133,10 @@ class KomodoProfile(unittest.TestCase):
         self.assertNotIn("03797c05-cf87-4eda-adc4-6ce111baf2d3", init)
         self.assertIn(". /luma/lib/ostree-boot.sh", init)
         self.assertIn("luma_ostree_resolve", init)
-        self.assertNotIn("ostree/deploy/", init)
+        # The firmware overlay reads the stateroot var under ostree/deploy.
+        # Boot selection itself still goes through the shared resolver.
+        boot = init.split("# --- 6. firmware and modules", 1)[0]
+        self.assertNotIn("ostree/deploy/", boot)
 
     def test_boot_builder_embeds_dtb_and_uncompressed_initramfs(self):
         build = (ROOT / "scripts/mobile/komodo/build-boot.sh").read_text()
@@ -152,12 +155,21 @@ class KomodoProfile(unittest.TestCase):
         self.assertIn("brcmfmac", build)
         self.assertIn("hci_uart", build)
         self.assertIn(
-            "cp -a /sysroot/var/lib/luma-komodo/firmware/. /run/luma-komodo-firmware/",
+            'cp -a "$fw_dir/." /run/luma-komodo-firmware/',
             init)
         overlay = init.split(
             "echo -n /run/luma-komodo-firmware > /sys/module/firmware_class/parameters/path",
             1)[0]
+        self.assertIn("/sysroot/ostree/deploy/luma/var/lib/luma-komodo/firmware", overlay)
+        self.assertIn("/sysroot/ostree/deploy/*/var/lib/luma-komodo/firmware", overlay)
         self.assertIn("/sysroot/var/lib/luma-komodo/firmware", overlay)
+        self.assertIn("overlaid local firmware from", overlay)
+        self.assertIn("freqs=1704000,0,0,0,1572000,0,0,1885000", init)
+        self.assertNotIn("freqs=1704000,0,0,0,1572000,0,0,0,1885000", init)
+        self.assertIn("luma-komodo-wifi.service", init)
+        self.assertIn("Before=NetworkManager.service", init)
+        self.assertIn("bnep", build)
+        self.assertIn("luma-komodo-bluetooth.service", init)
         self.assertIn("luma-device-class", init)
         self.assertIn("luma-komodo-display-scale.service", init)
         self.assertIn("<connector>DSI-1</connector>", init)
